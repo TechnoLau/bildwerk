@@ -1,5 +1,7 @@
 # Bildwerk
 
+**Live:** [technolau.github.io/bildwerk](https://technolau.github.io/bildwerk/)
+
 Ein kleines, rein clientseitiges KI-Bildstudio für den
 [Vercel AI Gateway](https://vercel.com/ai-gateway). Du hinterlegst deinen
 AI-Gateway-API-Key einmal im Browser, wählst ein Prompt-Modell und ein
