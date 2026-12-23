@@ -20,12 +20,13 @@ import {
   PREFS_STORAGE_KEY,
 } from './lib/constants';
 import {
-  GatewayError,
+  VeniceApiError,
   describeError,
   fetchModels,
   generateImage,
   isAbortError,
   refinePrompt,
+  validateApiKey,
 } from './lib/api';
 import {
   clearImages,
@@ -52,7 +53,6 @@ import {
 } from './lib/models';
 import { copyText, createId } from './lib/utils';
 import type {
-  GatewayModel,
   GenerationProgress,
   ImageFormat,
   KeyState,
@@ -60,6 +60,7 @@ import type {
   RunNotice,
   StoredImage,
   ToastMessage,
+  VeniceModel,
 } from './types';
 
 type PendingConfirm =
@@ -84,7 +85,7 @@ export default function App() {
   const [keyState, setKeyState] = useState<KeyState>(
     initialKey ? 'checking' : 'none',
   );
-  const [models, setModels] = useState<GatewayModel[]>([]);
+  const [models, setModels] = useState<VeniceModel[]>([]);
   const [modelsLoading, setModelsLoading] = useState(true);
   const [modelsError, setModelsError] = useState<string | null>(null);
   const [promptModelId, setPromptModelId] = useState<string | null | undefined>(
@@ -136,63 +137,42 @@ export default function App() {
       setModelsError(null);
       if (key) setKeyState('checking');
 
-      try {
-        const data = await fetchModels(key || undefined, signal);
-        if (
-          signal?.aborted ||
-          requestId !== modelsRequestRef.current
-        ) {
-          return;
-        }
-        setModels(data);
-        setModelsError(null);
-        setKeyState(key ? 'valid' : 'none');
-      } catch (error) {
-        if (
-          isAbortError(error) ||
-          signal?.aborted ||
-          requestId !== modelsRequestRef.current
-        ) {
-          return;
-        }
+      const [modelsResult, keyResult] = await Promise.allSettled([
+        fetchModels(signal),
+        key ? validateApiKey(key, signal) : Promise.resolve(null),
+      ]);
 
-        if (key && error instanceof GatewayError && error.status === 401) {
-          setKeyState('invalid');
-          try {
-            const publicData = await fetchModels(undefined, signal);
-            if (
-              signal?.aborted ||
-              requestId !== modelsRequestRef.current
-            ) {
-              return;
-            }
-            setModels(publicData);
-            setModelsError(null);
-          } catch (fallbackError) {
-            if (
-              isAbortError(fallbackError) ||
-              signal?.aborted ||
-              requestId !== modelsRequestRef.current
-            ) {
-              return;
-            }
-            setModelsError(describeError(fallbackError));
-          }
-        } else {
-          setModelsError(describeError(error));
-          if (key) {
-            setKeyState('unverified');
-          } else {
-            setKeyState('none');
-          }
+      if (signal?.aborted || requestId !== modelsRequestRef.current) {
+        return;
+      }
+
+      const modelFailure =
+        modelsResult.status === 'rejected'
+          ? describeError(modelsResult.reason)
+          : null;
+
+      if (modelsResult.status === 'fulfilled') {
+        setModels(modelsResult.value);
+      } else if (modelFailure) {
+        setModelsError(modelFailure);
+      }
+
+      if (!key) {
+        setKeyState('none');
+      } else if (keyResult.status === 'fulfilled') {
+        setKeyState('valid');
+      } else {
+        const authFailure =
+          keyResult.reason instanceof VeniceApiError &&
+          keyResult.reason.status === 401;
+        setKeyState(authFailure ? 'invalid' : 'unverified');
+        if (!authFailure && !modelFailure) {
+          setModelsError(describeError(keyResult.reason));
         }
-      } finally {
-        if (
-          !signal?.aborted &&
-          requestId === modelsRequestRef.current
-        ) {
-          setModelsLoading(false);
-        }
+      }
+
+      if (!signal?.aborted && requestId === modelsRequestRef.current) {
+        setModelsLoading(false);
       }
     },
     [],
@@ -309,7 +289,10 @@ export default function App() {
   const connectApiKey = useCallback(
     async (nextKey: string) => {
       const trimmed = nextKey.trim();
-      const data = await fetchModels(trimmed);
+      const [, data] = await Promise.all([
+        validateApiKey(trimmed),
+        fetchModels(),
+      ]);
       try {
         window.localStorage.setItem(API_KEY_STORAGE_KEY, trimmed);
       } catch {
@@ -325,7 +308,7 @@ export default function App() {
       setModels(data);
       setModelsError(null);
       setModelsLoading(false);
-      notify('Mit dem Vercel AI Gateway verbunden.');
+      notify('Mit Venice AI verbunden.');
     },
     [notify],
   );
@@ -341,7 +324,7 @@ export default function App() {
     setModelsLoading(false);
     setApiKey('');
     setKeyState('none');
-    notify('API-Key entfernt.');
+    notify('Venice-API-Key entfernt.');
   }, [notify]);
 
   async function retryModels() {
@@ -436,7 +419,7 @@ export default function App() {
             setImages((previous) => [record, ...previous]);
           } catch (error) {
             if (isAbortError(error)) return;
-            if (error instanceof GatewayError && error.status === 401) {
+            if (error instanceof VeniceApiError && error.status === 401) {
               authFailed = true;
               setKeyState('invalid');
               controller.abort();
@@ -511,7 +494,7 @@ export default function App() {
       if (isAbortError(error)) {
         notify('Generierung abgebrochen.');
       } else {
-        if (error instanceof GatewayError && error.status === 401) {
+        if (error instanceof VeniceApiError && error.status === 401) {
           setKeyState('invalid');
         }
         setFatalError(describeError(error));

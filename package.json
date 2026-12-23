@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Ein lokales KI-Bildstudio für den Vercel AI Gateway.",
+  "description": "Ein lokales KI-Bildstudio für Venice AI.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

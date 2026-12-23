@@ -13,9 +13,9 @@ import {
 } from 'lucide-react';
 import type { KeyboardEvent } from 'react';
 import type {
-  GatewayModel,
   GenerationProgress,
   KeyState,
+  VeniceModel,
 } from '../types';
 import {
   MAX_IDEA_LENGTH,
@@ -32,12 +32,12 @@ interface StudioPanelProps {
   keyState: KeyState;
   idea: string;
   onIdeaChange: (value: string) => void;
-  promptModels: GatewayModel[];
-  imageModels: GatewayModel[];
-  selectedPromptModel: GatewayModel | null;
-  selectedImageModel: GatewayModel | null;
-  onSelectPromptModel: (model: GatewayModel | null) => void;
-  onSelectImageModel: (model: GatewayModel | null) => void;
+  promptModels: VeniceModel[];
+  imageModels: VeniceModel[];
+  selectedPromptModel: VeniceModel | null;
+  selectedImageModel: VeniceModel | null;
+  onSelectPromptModel: (model: VeniceModel | null) => void;
+  onSelectImageModel: (model: VeniceModel | null) => void;
   count: number;
   onCountChange: (count: number) => void;
   modelsLoading: boolean;
@@ -238,13 +238,13 @@ export function StudioPanel({
           <div>
             <strong>
               {keyState === 'invalid'
-                ? 'Dein API-Key wird nicht akzeptiert.'
+                ? 'Dein Venice-API-Key wird nicht akzeptiert.'
                 : 'Ein Key, alle Modelle.'}
             </strong>
             <p>
               {keyState === 'invalid'
                 ? 'Prüfe den Key oder hinterlege einen neuen. Der Key bleibt lokal in deinem Browser.'
-                : 'Verbinde deinen Vercel AI Gateway. Der Key bleibt lokal in diesem Browser.'}
+                : 'Verbinde dein Venice-AI-Konto. Der Key bleibt lokal in diesem Browser.'}
             </p>
           </div>
           <button
@@ -300,7 +300,7 @@ export function StudioPanel({
           <ModelPicker
             role="image"
             label="Bildmodell"
-            hint="Aus allen Bildmodellen im AI Gateway."
+            hint="Aus allen Bildmodellen bei Venice AI."
             models={imageModels}
             selectedModel={selectedImageModel}
             onSelect={onSelectImageModel}
@@ -325,7 +325,7 @@ export function StudioPanel({
             {estimatedTotal !== null ? (
               <span
                 className="count-estimate"
-                title="Ungefährer Preis laut AI-Gateway-Modellliste. Die tatsächliche Abrechnung kann je nach Modell und Tokens abweichen."
+                title="Ungefährer Preis laut Venice-Modellliste. Die tatsächliche Abrechnung kann je nach Modell, Auflösung und Qualität abweichen."
               >
                 ca. {formatUsd(estimatedTotal)} gesamt
               </span>

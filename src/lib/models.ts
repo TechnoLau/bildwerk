@@ -7,41 +7,23 @@ import {
   PREFERRED_IMAGE_MODELS,
   PREFERRED_PROMPT_MODELS,
 } from './constants';
-import type { GatewayModel, ImageFormat, Preferences } from '../types';
+import type { ImageFormat, Preferences, VeniceModel } from '../types';
 
 const PROVIDER_LABELS: Record<string, string> = {
-  anthropic: 'Anthropic',
-  bfl: 'Black Forest Labs',
-  bytedance: 'ByteDance',
-  deepseek: 'DeepSeek',
-  google: 'Google',
-  klingai: 'Kling AI',
-  meta: 'Meta',
-  microsoft: 'Microsoft',
-  minimax: 'MiniMax',
-  moonshotai: 'Moonshot AI',
-  openai: 'OpenAI',
-  quiverai: 'QuiverAI',
-  recraft: 'Recraft',
-  spacexai: 'SpaceXAI',
-  topaz: 'Topaz Labs',
-  xai: 'xAI',
-  zai: 'Z.ai',
+  venice: 'Venice AI',
 };
 
 const PROVIDER_HUES: Record<string, number> = {
-  anthropic: 28,
-  bfl: 270,
-  bytedance: 200,
-  deepseek: 225,
-  google: 218,
-  openai: 162,
-  spacexai: 280,
-  zai: 250,
+  venice: 18,
 };
 
-export function getModelProvider(modelId: string): string {
-  return modelId.split('/')[0] ?? modelId;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/** Alle Modelle der App kommen aus dem Venice-AI-Katalog. */
+export function getModelProvider(_modelId: string): string {
+  return 'venice';
 }
 
 export function getProviderLabel(provider: string): string {
@@ -74,39 +56,36 @@ export function getProviderTone(provider: string): {
     hue = hash % 360;
   }
   return {
-    backgroundColor: `hsl(${hue} 58% 89%)`,
-    color: `hsl(${hue} 48% 26%)`,
+    backgroundColor: `hsl(${hue} 65% 90%)`,
+    color: `hsl(${hue} 50% 27%)`,
   };
 }
 
-export function getModelName(model: GatewayModel): string {
-  return model.name?.trim() || model.id;
+export function getModelName(model: VeniceModel): string {
+  return model.model_spec?.name?.trim() || model.name?.trim() || model.id;
 }
 
-export function isLanguageModel(model: GatewayModel): boolean {
-  if (model.type !== 'language') return false;
-  const output = model.modalities?.output;
-  return !output || output.includes('text');
+export function getModelDescription(model: VeniceModel): string {
+  return model.model_spec?.description?.trim() || model.description?.trim() || '';
 }
 
-export function isImageCapableModel(model: GatewayModel): boolean {
-  if (model.type === 'image') return true;
-  if (model.type !== 'language') return false;
-  return Boolean(
-    model.modalities?.output?.includes('image') ||
-      model.tags?.includes('image-generation'),
-  );
+export function isTextModel(model: VeniceModel): boolean {
+  return model.type === 'text';
 }
 
-export function getPromptModels(models: GatewayModel[]): GatewayModel[] {
-  return sortModels(models.filter(isLanguageModel));
+export function isImageModel(model: VeniceModel): boolean {
+  return model.type === 'image';
 }
 
-export function getImageModels(models: GatewayModel[]): GatewayModel[] {
-  return sortModels(models.filter(isImageCapableModel));
+export function getPromptModels(models: VeniceModel[]): VeniceModel[] {
+  return sortModels(models.filter(isTextModel));
 }
 
-export function sortModels(models: GatewayModel[]): GatewayModel[] {
+export function getImageModels(models: VeniceModel[]): VeniceModel[] {
+  return sortModels(models.filter(isImageModel));
+}
+
+export function sortModels(models: VeniceModel[]): VeniceModel[] {
   return [...models].sort((a, b) => {
     const nameA = getModelName(a);
     const nameB = getModelName(b);
@@ -118,17 +97,17 @@ export function sortModels(models: GatewayModel[]): GatewayModel[] {
 }
 
 export function findModel(
-  models: GatewayModel[],
+  models: VeniceModel[],
   id: string | null | undefined,
-): GatewayModel | undefined {
+): VeniceModel | undefined {
   if (!id) return undefined;
   return models.find((model) => model.id === id);
 }
 
 export function pickDefaultModel(
-  models: GatewayModel[],
+  models: VeniceModel[],
   preferredIds: string[],
-): GatewayModel | undefined {
+): VeniceModel | undefined {
   for (const id of preferredIds) {
     const preferred = models.find((model) => model.id === id);
     if (preferred) return preferred;
@@ -136,30 +115,31 @@ export function pickDefaultModel(
   return models[0];
 }
 
-export function pickImageDefault(models: GatewayModel[]): string | undefined {
+export function pickImageDefault(models: VeniceModel[]): string | undefined {
   return pickDefaultModel(getImageModels(models), PREFERRED_IMAGE_MODELS)?.id;
 }
 
 export function pickPromptDefault(
-  models: GatewayModel[],
+  models: VeniceModel[],
 ): string | undefined {
   return pickDefaultModel(getPromptModels(models), PREFERRED_PROMPT_MODELS)?.id;
 }
 
 export function filterModels(
-  models: GatewayModel[],
+  models: VeniceModel[],
   query: string,
-): GatewayModel[] {
+): VeniceModel[] {
   const normalized = query.trim().toLowerCase();
   if (!normalized) return models;
   const terms = normalized.split(/\s+/);
   return models.filter((model) => {
     const haystack = [
       model.id,
-      model.name ?? '',
-      model.description ?? '',
+      getModelName(model),
+      getModelDescription(model),
       getProviderLabel(getModelProvider(model.id)),
-      ...(model.tags ?? []),
+      model.owned_by ?? '',
+      ...(model.model_spec?.traits ?? []),
     ]
       .join(' ')
       .toLowerCase();
@@ -176,27 +156,69 @@ function toFiniteNumber(value: unknown): number | null {
   return null;
 }
 
-/** Preis pro Bild, sofern die Modellliste ihn ausweist. */
-export function getPerImagePrice(model: GatewayModel): number | null {
-  const pricing = model.pricing;
+function readUsd(value: unknown): number | null {
+  if (isRecord(value)) return toFiniteNumber(value.usd);
+  return toFiniteNumber(value);
+}
+
+function firstUsd(
+  values: Record<string, unknown> | undefined,
+): number | null {
+  if (!values) return null;
+  for (const value of Object.values(values)) {
+    const usd = readUsd(value);
+    if (usd !== null) return usd;
+  }
+  return null;
+}
+
+/**
+ * Näherungspreis pro Bild. Venice liefert je nach Modell einen
+ * Generierungspreis, nach Auflösung gestaffelte Preise oder Qualitätsstufen.
+ * Wir verwenden die Standardauflösung und -qualität aus den Modell-Constraints.
+ */
+export function getPerImagePrice(model: VeniceModel): number | null {
+  const pricing = model.model_spec?.pricing;
   if (!pricing) return null;
 
-  const direct = toFiniteNumber(pricing.image);
-  if (direct !== null) return direct;
+  const constraints = model.model_spec?.constraints;
+  const resolution =
+    constraints?.defaultResolution ??
+    constraints?.resolutions?.[0] ??
+    Object.keys(pricing.resolutions ?? {})[0] ??
+    Object.keys(pricing.quality ?? {})[0];
+  const quality = constraints?.defaultQuality ?? constraints?.qualities?.[0];
 
-  const variants = pricing.image_dimension_quality_pricing;
-  if (!Array.isArray(variants) || variants.length === 0) return null;
+  if (pricing.quality && resolution) {
+    const byQuality = pricing.quality[resolution];
+    if (byQuality) {
+      const candidate =
+        (quality ? byQuality[quality] : undefined) ??
+        byQuality.high ??
+        byQuality.medium ??
+        Object.values(byQuality)[0];
+      const usd = readUsd(candidate);
+      if (usd !== null) return usd;
+    }
+  }
 
-  const preferred =
-    variants.find(
-      (variant) =>
-        typeof variant.size === 'string' &&
-        variant.size.toLowerCase() === 'default',
-    ) ??
-    variants.find((variant) => variant.quality === undefined) ??
-    variants[0];
+  if (pricing.resolutions) {
+    if (resolution) {
+      const usd = readUsd(pricing.resolutions[resolution]);
+      if (usd !== null) return usd;
+    }
+    const usd = firstUsd(
+      pricing.resolutions as Record<string, unknown> | undefined,
+    );
+    if (usd !== null) return usd;
+  }
 
-  return toFiniteNumber(preferred?.cost);
+  if (pricing.generation) {
+    const usd = readUsd(pricing.generation);
+    if (usd !== null) return usd;
+  }
+
+  return null;
 }
 
 function formatUsdValue(value: number): string {
@@ -210,35 +232,28 @@ export function formatUsd(value: number): string {
   return `${formatUsdValue(value)} $`;
 }
 
-export function getImagePriceLabel(model: GatewayModel): string {
+export function getImagePriceLabel(model: VeniceModel): string {
   const perImage = getPerImagePrice(model);
   if (perImage !== null) {
     return `ca. ${formatUsd(perImage)} / Bild`;
   }
-
-  const input = toFiniteNumber(model.pricing?.input);
-  const output = toFiniteNumber(model.pricing?.output);
-  if (input !== null || output !== null) {
-    return 'Token-basierte Abrechnung';
-  }
   return '';
 }
 
-export function getPromptPriceLabel(model: GatewayModel): string {
-  const input = toFiniteNumber(model.pricing?.input);
-  const output = toFiniteNumber(model.pricing?.output);
+export function getPromptPriceLabel(model: VeniceModel): string {
+  const pricing = model.model_spec?.pricing;
+  const input = readUsd(pricing?.input);
+  const output = readUsd(pricing?.output);
   if (input === null && output === null) {
-    return model.tags?.includes('free') ? 'kostenlos' : '';
+    return model.model_spec?.traits?.includes('free') ? 'kostenlos' : '';
   }
-  const inputLabel =
-    input === null ? '–' : formatUsdValue(input * 1_000_000);
-  const outputLabel =
-    output === null ? '–' : formatUsdValue(output * 1_000_000);
+  const inputLabel = input === null ? '–' : formatUsdValue(input);
+  const outputLabel = output === null ? '–' : formatUsdValue(output);
   return `${inputLabel} / ${outputLabel} $ je 1M Tokens`;
 }
 
 export function getModelPriceLabel(
-  model: GatewayModel,
+  model: VeniceModel,
   role: 'prompt' | 'image',
 ): string {
   return role === 'image'
@@ -247,17 +262,13 @@ export function getModelPriceLabel(
 }
 
 export function getImageModelPrice(
-  model: GatewayModel | undefined,
+  model: VeniceModel | undefined,
   count: number,
 ): number | null {
   if (!model) return null;
   const each = getPerImagePrice(model);
   if (each === null) return null;
   return each * count;
-}
-
-export function isImageOnlyModel(model: GatewayModel): boolean {
-  return model.type === 'image';
 }
 
 export function sanitizeCount(value: unknown, fallback: number): number {

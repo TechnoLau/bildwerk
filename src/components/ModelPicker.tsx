@@ -13,12 +13,12 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { GatewayModel } from '../types';
+import type { VeniceModel } from '../types';
 import {
   filterModels,
+  getModelDescription,
   getModelName,
   getModelPriceLabel,
-  isImageCapableModel,
 } from '../lib/models';
 import { Modal } from './Modal';
 import { ProviderBadge } from './ProviderBadge';
@@ -27,9 +27,9 @@ interface ModelPickerProps {
   role: 'prompt' | 'image';
   label: string;
   hint: string;
-  models: GatewayModel[];
-  selectedModel: GatewayModel | null;
-  onSelect: (model: GatewayModel | null) => void;
+  models: VeniceModel[];
+  selectedModel: VeniceModel | null;
+  onSelect: (model: VeniceModel | null) => void;
   allowNone?: boolean;
   noneLabel?: string;
   disabled?: boolean;
@@ -97,7 +97,7 @@ export function ModelPicker({
     return () => window.cancelAnimationFrame(frame);
   }, [open]);
 
-  function choose(model: GatewayModel | null) {
+  function choose(model: VeniceModel | null) {
     setOpen(false);
     onSelect(model);
   }
@@ -161,7 +161,7 @@ export function ModelPicker({
                   {roleName} wählen
                 </h2>
                 <p className="picker-sub">
-                  Alle Modelle aus deinem Vercel AI Gateway.
+                  Alle Modelle aus deinem Venice-AI-Konto.
                 </p>
               </div>
               <button
@@ -221,7 +221,7 @@ export function ModelPicker({
             <div
               className="picker-list"
               role="group"
-              aria-label={`${modelsLabel} im AI Gateway`}
+              aria-label={`${modelsLabel} bei Venice AI`}
             >
               {showNoneOption ? (
                 <button
@@ -262,11 +262,6 @@ export function ModelPicker({
               {filteredModels.map((model) => {
                 const selected = selectedModel?.id === model.id;
                 const price = getModelPriceLabel(model, role);
-                const multimodal =
-                  model.type === 'language' &&
-                  isImageCapableModel(model) &&
-                  role === 'image';
-                const imageCapable = isImageCapableModel(model);
                 return (
                   <button
                     key={model.id}
@@ -274,7 +269,7 @@ export function ModelPicker({
                     className="model-option"
                     aria-pressed={selected}
                     onClick={() => choose(model)}
-                    title={model.description || model.id}
+                    title={getModelDescription(model) || model.id}
                   >
                     <ProviderBadge modelId={model.id} />
                     <span className="model-option-text">
@@ -284,17 +279,9 @@ export function ModelPicker({
                       <span className="model-option-id">{model.id}</span>
                     </span>
                     <span className="model-option-side">
-                      {model.type === 'image' ? (
-                        <span className="model-type-chip">Bildmodell</span>
-                      ) : multimodal ? (
-                        <span className="model-type-chip model-type-chip-warm">
-                          Multimodal
-                        </span>
-                      ) : role === 'prompt' && imageCapable ? (
-                        <span className="model-type-chip model-type-chip-warm">
-                          Bildfähig
-                        </span>
-                      ) : null}
+                      <span className="model-type-chip">
+                        {role === 'image' ? 'Bildmodell' : 'Sprachmodell'}
+                      </span>
                       {price ? (
                         <span className="model-option-price">{price}</span>
                       ) : null}

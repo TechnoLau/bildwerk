@@ -1,11 +1,10 @@
 import type { ImageFormat } from '../types';
 
-export const GATEWAY_BASE_URL = 'https://ai-gateway.vercel.sh/v1';
-export const API_KEY_STORAGE_KEY = 'bildwerk.apiKey.v1';
+export const VENICE_BASE_URL = 'https://api.venice.ai/api/v1';
+export const API_KEY_STORAGE_KEY = 'bildwerk.veniceApiKey.v1';
 export const PREFS_STORAGE_KEY = 'bildwerk.prefs.v1';
 
-export const API_KEY_URL =
-  'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys&title=AI+Gateway+API+Keys';
+export const API_KEY_URL = 'https://venice.ai/settings/api';
 
 export const MIN_IMAGE_COUNT = 1;
 export const MAX_IMAGE_COUNT = 6;
@@ -13,17 +12,18 @@ export const MAX_IDEA_LENGTH = 2000;
 export const GENERATION_CONCURRENCY = 2;
 
 export const PREFERRED_IMAGE_MODELS = [
-  'openai/gpt-image-2',
-  'google/gemini-3.1-flash-image',
-  'bfl/flux-2-pro',
-  'openai/gpt-image-2.5-flare',
+  'flux-2-pro',
+  'z-image-turbo',
+  'gpt-image-2',
+  'seedream-v5-5',
+  'nano-banana-3',
 ];
 
 export const PREFERRED_PROMPT_MODELS = [
-  'google/gemini-3-flash',
-  'openai/gpt-5.4-mini',
-  'anthropic/claude-haiku-4.5',
-  'deepseek/deepseek-v4.1-flash',
+  'gemini-3-6-flash',
+  'gemini-3-5-flash-lite',
+  'mistral-5-nano',
+  'deepseek-v4-1-flash-1214',
 ];
 
 export interface FormatMeta {

@@ -21,9 +21,9 @@ const STATUS_COPY: Record<
     label: 'Verbindung wird geprüft',
   },
   valid: {
-    full: 'AI Gateway verbunden',
+    full: 'Venice AI verbunden',
     short: 'Verbunden',
-    label: 'AI Gateway verbunden. API-Key und Verbindung verwalten',
+    label: 'Venice AI verbunden. API-Key und Verbindung verwalten',
   },
   invalid: {
     full: 'API-Key ungültig',

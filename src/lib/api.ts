@@ -1,6 +1,6 @@
-import { GATEWAY_BASE_URL } from './constants';
-import { isImageCapableModel, isImageOnlyModel } from './models';
-import type { GatewayModel } from '../types';
+import { VENICE_BASE_URL } from './constants';
+import { isImageModel } from './models';
+import type { VeniceModel } from '../types';
 import { truncate } from './utils';
 
 const JSON_HEADERS = {
@@ -16,26 +16,20 @@ const PROMPT_SYSTEM_MESSAGE = [
   'Return only the final prompt in English.',
 ].join(' ');
 
-const IMAGE_CHAT_SYSTEM_MESSAGE =
-  'You generate images. Respond with exactly one image and no text.';
-
-export class GatewayError extends Error {
+export class VeniceApiError extends Error {
   readonly status: number;
 
   constructor(message: string, status: number) {
     super(message);
-    this.name = 'GatewayError';
+    this.name = 'VeniceApiError';
     this.status = status;
   }
 }
 
 export class EmptyImageResponseError extends Error {
-  readonly responseText: string;
-
-  constructor(responseText: string) {
+  constructor() {
     super('Das Modell hat kein Bild zurückgegeben.');
     this.name = 'EmptyImageResponseError';
-    this.responseText = responseText;
   }
 }
 
@@ -47,55 +41,44 @@ export function isAbortError(error: unknown): boolean {
   );
 }
 
-export function isAuthError(error: unknown): boolean {
-  return (
-    error instanceof GatewayError &&
-    (error.status === 401 || error.status === 403)
-  );
-}
-
 export function describeError(error: unknown): string {
   if (isAbortError(error)) {
     return 'Die Anfrage wurde abgebrochen.';
   }
 
   if (error instanceof EmptyImageResponseError) {
-    const response = truncate(error.responseText, 220);
-    if (response) {
-      return `Das Modell hat kein Bild zurückgegeben. Antwort des Modells: „${response}“`;
-    }
     return 'Das Modell hat kein Bild zurückgegeben. Wähle ein anderes Bildmodell oder formuliere die Idee um.';
   }
 
-  if (error instanceof GatewayError) {
+  if (error instanceof VeniceApiError) {
     const detail = truncate(error.message, 260);
     if (error.status === 401) {
-      return 'Dein API-Key wurde nicht akzeptiert. Prüfe ihn über das Key-Menü.';
+      return 'Dein Venice-API-Key wurde nicht akzeptiert. Prüfe ihn über das Key-Menü.';
     }
     if (error.status === 402) {
-      return 'Dein Vercel-Guthaben reicht für diese Anfrage nicht aus.';
+      return 'Dein Venice-Guthaben oder das Budget dieses API-Keys reicht für diese Anfrage nicht aus.';
     }
     if (error.status === 403) {
-      return 'Diese Anfrage ist mit deinem API-Key nicht erlaubt. Prüfe Key und Budget-Limit.';
+      return 'Diese Anfrage ist mit deinem Venice-API-Key nicht erlaubt. Prüfe die Key-Berechtigungen.';
     }
     if (error.status === 429) {
-      return 'Zu viele Anfragen in kurzer Zeit. Warte einen Moment und versuche es dann erneut.';
+      return 'Venice AI drosselt gerade die Anfragen. Warte einen Moment und versuche es dann erneut.';
     }
     if (error.status === 400 || error.status === 404 || error.status === 422) {
       return detail
-        ? `Die Anfrage wurde vom Gateway abgelehnt: ${detail}`
-        : 'Die Anfrage wurde vom Gateway abgelehnt.';
+        ? `Die Anfrage wurde von Venice AI abgelehnt: ${detail}`
+        : 'Die Anfrage wurde von Venice AI abgelehnt.';
     }
     if (error.status >= 500) {
       return detail
-        ? `Der Anbieter meldet einen Serverfehler: ${detail}`
-        : 'Der Anbieter meldet einen Serverfehler. Versuche es gleich noch einmal.';
+        ? `Venice AI meldet einen Serverfehler: ${detail}`
+        : 'Venice AI meldet einen Serverfehler. Versuche es gleich noch einmal.';
     }
     return detail || 'Die Anfrage ist fehlgeschlagen.';
   }
 
   if (error instanceof TypeError) {
-    return 'Keine Verbindung zum AI Gateway möglich. Prüfe deine Internetverbindung und versuche es erneut.';
+    return 'Keine Verbindung zu Venice AI möglich. Prüfe deine Internetverbindung und versuche es erneut.';
   }
 
   if (error instanceof Error) {
@@ -105,7 +88,7 @@ export function describeError(error: unknown): string {
   return 'Etwas ist schiefgelaufen. Bitte versuche es erneut.';
 }
 
-async function toGatewayError(response: Response): Promise<GatewayError> {
+async function toVeniceError(response: Response): Promise<VeniceApiError> {
   let detail = '';
   try {
     const text = await response.text();
@@ -131,17 +114,14 @@ async function toGatewayError(response: Response): Promise<GatewayError> {
   }
 
   const fallback = `Anfrage fehlgeschlagen (HTTP ${response.status}).`;
-  return new GatewayError(
-    truncate(detail || fallback, 600),
-    response.status,
-  );
+  return new VeniceApiError(truncate(detail || fallback, 600), response.status);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-function isGatewayModel(value: unknown): value is GatewayModel {
+function isVeniceModel(value: unknown): value is VeniceModel {
   return (
     isRecord(value) &&
     typeof value.id === 'string' &&
@@ -149,29 +129,61 @@ function isGatewayModel(value: unknown): value is GatewayModel {
   );
 }
 
-function authHeaders(apiKey?: string): Record<string, string> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-  return headers;
+function authHeaders(apiKey: string): Record<string, string> {
+  return {
+    Accept: 'application/json',
+    Authorization: `Bearer ${apiKey}`,
+  };
 }
 
-export async function fetchModels(
-  apiKey?: string,
+async function fetchModelType(
+  type: 'text' | 'image',
   signal?: AbortSignal,
-): Promise<GatewayModel[]> {
-  const response = await fetch(`${GATEWAY_BASE_URL}/models`, {
+): Promise<VeniceModel[]> {
+  const response = await fetch(`${VENICE_BASE_URL}/models?type=${type}`, {
     method: 'GET',
-    headers: authHeaders(apiKey),
+    headers: { Accept: 'application/json' },
     signal,
   });
-  if (!response.ok) throw await toGatewayError(response);
+  if (!response.ok) throw await toVeniceError(response);
 
   const payload: unknown = await response.json();
   if (!isRecord(payload) || !Array.isArray(payload.data)) {
     throw new Error('Die Modellliste hat ein unerwartetes Format.');
   }
 
-  return payload.data.filter(isGatewayModel);
+  return payload.data.filter(isVeniceModel);
+}
+
+export async function fetchModels(
+  signal?: AbortSignal,
+): Promise<VeniceModel[]> {
+  const [textModels, imageModels] = await Promise.all([
+    fetchModelType('text', signal),
+    fetchModelType('image', signal),
+  ]);
+
+  const byId = new Map<string, VeniceModel>();
+  for (const model of [...textModels, ...imageModels]) {
+    byId.set(model.id, model);
+  }
+  return Array.from(byId.values());
+}
+
+/**
+ * Der Modellkatalog ist öffentlich. Für den Verbindungstest nutzen wir daher
+ * den Rate-Limit-Endpunkt, der jeden Key-Typ akzeptiert und nichts kostet.
+ */
+export async function validateApiKey(
+  apiKey: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`${VENICE_BASE_URL}/api_keys/rate_limits`, {
+    method: 'GET',
+    headers: authHeaders(apiKey),
+    signal,
+  });
+  if (!response.ok) throw await toVeniceError(response);
 }
 
 function textFromContent(content: unknown): string {
@@ -215,12 +227,12 @@ function cleanPromptOutput(value: string): string {
 
 export async function refinePrompt(options: {
   apiKey: string;
-  model: GatewayModel;
+  model: VeniceModel;
   idea: string;
   signal?: AbortSignal;
 }): Promise<string> {
   const { apiKey, model, idea, signal } = options;
-  const response = await fetch(`${GATEWAY_BASE_URL}/chat/completions`, {
+  const response = await fetch(`${VENICE_BASE_URL}/chat/completions`, {
     method: 'POST',
     headers: {
       ...authHeaders(apiKey),
@@ -237,7 +249,7 @@ export async function refinePrompt(options: {
     signal,
   });
 
-  if (!response.ok) throw await toGatewayError(response);
+  if (!response.ok) throw await toVeniceError(response);
 
   const payload: unknown = await response.json();
   if (!isRecord(payload) || !Array.isArray(payload.choices)) {
@@ -248,9 +260,7 @@ export async function refinePrompt(options: {
     throw new Error('Das Prompt-Modell hat keine Antwort geliefert.');
   }
 
-  const refined = cleanPromptOutput(
-    textFromContent(choice.message.content),
-  );
+  const refined = cleanPromptOutput(textFromContent(choice.message.content));
   if (!refined) {
     const refusal =
       typeof choice.message.refusal === 'string'
@@ -272,76 +282,30 @@ export async function refinePrompt(options: {
   return refined;
 }
 
-function imageReferenceFromUnknown(value: unknown): string | null {
-  if (typeof value === 'string') {
-    return value.startsWith('data:') || /^https?:\/\//i.test(value)
-      ? value
-      : null;
-  }
-  if (!isRecord(value)) return null;
-
-  const imageUrl = value.image_url;
-  if (typeof imageUrl === 'string') return imageUrl;
-  if (isRecord(imageUrl) && typeof imageUrl.url === 'string') {
-    return imageUrl.url;
-  }
-  if (typeof value.url === 'string') return value.url;
-  if (typeof value.b64_json === 'string') {
-    return `data:application/octet-stream;base64,${value.b64_json}`;
-  }
-  return null;
-}
-
-function collectChatImages(message: Record<string, unknown>): {
-  sources: string[];
-  text: string;
-} {
+function collectImageSources(payload: Record<string, unknown>): string[] {
   const sources: string[] = [];
 
-  if (Array.isArray(message.images)) {
-    for (const image of message.images) {
-      const source = imageReferenceFromUnknown(image);
-      if (source) sources.push(source);
+  const addSource = (value: unknown) => {
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed) sources.push(trimmed);
+      return;
     }
-  }
-
-  if (Array.isArray(message.content)) {
-    for (const part of message.content) {
-      if (!isRecord(part)) continue;
-      const type = typeof part.type === 'string' ? part.type : '';
-      if (type.includes('image')) {
-        const source =
-          imageReferenceFromUnknown(part) ??
-          (isRecord(part.image_url)
-            ? imageReferenceFromUnknown(part.image_url)
-            : null);
-        if (source) sources.push(source);
-      }
-    }
-  }
-
-  return {
-    sources: Array.from(new Set(sources)),
-    text: textFromContent(message.content),
+    if (!isRecord(value)) return;
+    if (typeof value.b64_json === 'string') sources.push(value.b64_json);
+    else if (typeof value.url === 'string') sources.push(value.url);
+    else if (typeof value.image === 'string') sources.push(value.image);
   };
-}
 
-function collectImagesEndpointSources(payload: Record<string, unknown>): {
-  sources: string[];
-  text: string;
-} {
-  const sources: string[] = [];
-  if (Array.isArray(payload.data)) {
-    for (const item of payload.data) {
-      if (!isRecord(item)) continue;
-      if (typeof item.b64_json === 'string') {
-        sources.push(`data:application/octet-stream;base64,${item.b64_json}`);
-      } else if (typeof item.url === 'string') {
-        sources.push(item.url);
-      }
-    }
+  if (Array.isArray(payload.images)) {
+    for (const image of payload.images) addSource(image);
   }
-  return { sources: Array.from(new Set(sources)), text: '' };
+
+  if (Array.isArray(payload.data)) {
+    for (const image of payload.data) addSource(image);
+  }
+
+  return Array.from(new Set(sources));
 }
 
 function decodeBase64(input: string): Uint8Array {
@@ -465,65 +429,42 @@ async function blobFromImageSource(
 
 export async function generateImage(options: {
   apiKey: string;
-  model: GatewayModel;
+  model: VeniceModel;
   prompt: string;
   signal?: AbortSignal;
 }): Promise<Blob> {
   const { apiKey, model, prompt, signal } = options;
-  if (!isImageCapableModel(model)) {
+  if (!isImageModel(model)) {
     throw new Error('Dieses Modell kann keine Bilder erzeugen.');
   }
 
-  const imageOnly = isImageOnlyModel(model);
-  const endpoint = imageOnly ? 'images/generations' : 'chat/completions';
-  const body = imageOnly
-    ? { model: model.id, prompt }
-    : {
-        model: model.id,
-        messages: [
-          { role: 'system', content: IMAGE_CHAT_SYSTEM_MESSAGE },
-          { role: 'user', content: prompt },
-        ],
-        modalities: ['text', 'image'],
-        stream: false,
-      };
-
-  const response = await fetch(`${GATEWAY_BASE_URL}/${endpoint}`, {
+  const response = await fetch(`${VENICE_BASE_URL}/image/generate`, {
     method: 'POST',
     headers: {
       ...authHeaders(apiKey),
       ...JSON_HEADERS,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      model: model.id,
+      prompt,
+    }),
     signal,
   });
 
-  if (!response.ok) throw await toGatewayError(response);
+  if (!response.ok) throw await toVeniceError(response);
 
   const payload: unknown = await response.json();
   if (!isRecord(payload)) {
-    throw new Error('Das Gateway hat unerwartet geantwortet.');
+    throw new Error('Venice AI hat unerwartet geantwortet.');
   }
 
-  let extracted = { sources: [] as string[], text: '' };
-  if (imageOnly) {
-    extracted = collectImagesEndpointSources(payload);
-  } else {
-    const choices = payload.choices;
-    if (Array.isArray(choices) && isRecord(choices[0])) {
-      const message = choices[0].message;
-      if (isRecord(message)) {
-        extracted = collectChatImages(message);
-      }
-    }
-  }
-
-  if (extracted.sources.length === 0) {
-    throw new EmptyImageResponseError(extracted.text);
+  const sources = collectImageSources(payload);
+  if (sources.length === 0) {
+    throw new EmptyImageResponseError();
   }
 
   let lastError: unknown;
-  for (const source of extracted.sources) {
+  for (const source of sources) {
     try {
       return await blobFromImageSource(source, signal);
     } catch (error) {

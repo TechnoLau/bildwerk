@@ -1,32 +1,64 @@
 export type ImageFormat = 'png' | 'jpeg' | 'webp';
 
-export interface ModelPricing {
-  image?: string | number;
-  input?: string | number;
-  output?: string | number;
-  image_dimension_quality_pricing?: Array<{
-    size?: string;
-    quality?: string;
-    cost?: string | number;
-    [key: string]: unknown;
-  }>;
+export interface VenicePrice {
+  usd?: number;
+  diem?: number;
   [key: string]: unknown;
 }
 
-export interface GatewayModel {
+export interface VenicePricing {
+  input?: VenicePrice;
+  output?: VenicePrice;
+  cache_input?: VenicePrice;
+  generation?: VenicePrice;
+  resolutions?: Record<string, VenicePrice>;
+  quality?: Record<string, Record<string, VenicePrice>>;
+  upscale?: Record<string, VenicePrice>;
+  [key: string]: unknown;
+}
+
+export interface VeniceModelConstraints {
+  promptCharacterLimit?: number;
+  steps?: {
+    default?: number;
+    max?: number;
+  };
+  widthHeightDivisor?: number;
+  aspectRatios?: string[];
+  defaultAspectRatio?: string;
+  resolutions?: string[];
+  defaultResolution?: string;
+  qualities?: string[];
+  defaultQuality?: string;
+  supportsTransparentBackground?: boolean;
+  [key: string]: unknown;
+}
+
+export interface VeniceModelSpec {
+  name?: string;
+  description?: string;
+  pricing?: VenicePricing;
+  constraints?: VeniceModelConstraints;
+  capabilities?: Record<string, unknown>;
+  traits?: string[];
+  privacy?: string;
+  uncensored?: boolean;
+  supportsWebSearch?: boolean;
+  supportsOptimizePromptThinking?: boolean;
+  supportsStyleReferences?: boolean;
+  [key: string]: unknown;
+}
+
+export interface VeniceModel {
   id: string;
+  object?: string;
+  created?: number;
   name?: string;
   description?: string;
   type: string;
-  tags?: string[];
-  modalities?: {
-    input?: string[];
-    output?: string[];
-  };
-  supported_parameters?: string[];
-  pricing?: ModelPricing;
-  context_window?: number;
-  max_tokens?: number;
+  owned_by?: string;
+  context_length?: number;
+  model_spec?: VeniceModelSpec;
   [key: string]: unknown;
 }
 

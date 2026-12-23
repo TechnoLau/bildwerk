@@ -83,11 +83,11 @@ export function SettingsDialog({
             </div>
             <div className="settings-heading">
               <h2 className="settings-title" id={titleId}>
-                Mit AI Gateway verbinden
+                Mit Venice AI verbinden
               </h2>
               <p className="settings-intro">
                 Ein API-Key schaltet alle verfügbaren Sprach- und Bildmodelle
-                frei – inklusive der Modelle, die erst später dazukommen.
+                bei Venice AI frei – inklusive neuer Modelle.
               </p>
             </div>
             <button
@@ -106,7 +106,7 @@ export function SettingsDialog({
                 1
               </span>
               <span>
-                Erstelle in der Vercel-Konsole einen AI-Gateway-Key.
+                Erstelle in den Venice-API-Einstellungen einen API-Key.
               </span>
             </li>
             <li>
@@ -124,7 +124,7 @@ export function SettingsDialog({
               </span>
               <span>
                 Loslegen: Jede Anfrage geht direkt von deinem Browser an
-                Vercel.
+                die Venice-API.
               </span>
             </li>
           </ol>
@@ -138,7 +138,7 @@ export function SettingsDialog({
                   type={showKey ? 'text' : 'password'}
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
-                  placeholder="vck_…"
+                  placeholder="VENICE_INFERENCE_KEY_…"
                   autoComplete="off"
                   spellCheck={false}
                   autoCapitalize="off"
@@ -166,7 +166,7 @@ export function SettingsDialog({
                 target="_blank"
                 rel="noreferrer"
               >
-                Key in Vercel erstellen
+                Key in Venice erstellen
                 <ArrowUpRight size={14} aria-hidden="true" />
               </a>
             </div>
@@ -215,8 +215,8 @@ export function SettingsDialog({
             <span>
               Dein Key ist wie ein Passwort. Auf gemeinsam genutzten Geräten
               solltest du ihn nach der Nutzung wieder entfernen. Bilder und Key
-              verlassen deinen Browser nicht – außer als direkte Anfrage an den
-              AI Gateway.
+              verlassen deinen Browser nicht – außer als direkte Anfrage an
+              die Venice-API.
             </span>
           </p>
         </div>
