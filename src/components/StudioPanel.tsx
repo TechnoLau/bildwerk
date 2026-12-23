@@ -300,7 +300,7 @@ export function StudioPanel({
           <ModelPicker
             role="image"
             label="Bildmodell"
-            hint="Aus allen Bildmodellen bei Venice AI."
+            hint="Aus allen Bildmodellen bei Venice AI. Für NSFW Modelle mit „Unzensiert“-Label wählen."
             models={imageModels}
             selectedModel={selectedImageModel}
             onSelect={onSelectImageModel}

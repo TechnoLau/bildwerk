@@ -77,6 +77,10 @@ export function isImageModel(model: VeniceModel): boolean {
   return model.type === 'image';
 }
 
+export function isUncensoredModel(model: VeniceModel): boolean {
+  return model.model_spec?.uncensored === true;
+}
+
 export function getPromptModels(models: VeniceModel[]): VeniceModel[] {
   return sortModels(models.filter(isTextModel));
 }

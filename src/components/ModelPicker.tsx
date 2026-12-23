@@ -1,6 +1,7 @@
 import {
   Check,
   ChevronDown,
+  Flame,
   Search,
   Sparkles,
   X,
@@ -19,6 +20,7 @@ import {
   getModelDescription,
   getModelName,
   getModelPriceLabel,
+  isUncensoredModel,
 } from '../lib/models';
 import { Modal } from './Modal';
 import { ProviderBadge } from './ProviderBadge';
@@ -56,6 +58,7 @@ export function ModelPicker({
 }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [onlyUncensored, setOnlyUncensored] = useState(false);
   const deferredQuery = useDeferredValue(query);
   const searchRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -63,9 +66,21 @@ export function ModelPicker({
   const labelId = `${dialogId}-label`;
   const titleId = `${dialogId}-title`;
 
-  const filteredModels = useMemo(
+  const searchResults = useMemo(
     () => filterModels(models, deferredQuery),
     [models, deferredQuery],
+  );
+  const uncensoredCount = useMemo(
+    () => models.filter(isUncensoredModel).length,
+    [models],
+  );
+  const showUncensoredFilter = uncensoredCount > 0;
+  const filteredModels = useMemo(
+    () =>
+      onlyUncensored && showUncensoredFilter
+        ? searchResults.filter(isUncensoredModel)
+        : searchResults,
+    [onlyUncensored, searchResults, showUncensoredFilter],
   );
   const showNoneOption = allowNone && noneMatchesQuery(deferredQuery);
   const resultCount =
@@ -209,11 +224,27 @@ export function ModelPicker({
               ) : null}
             </div>
 
+            {showUncensoredFilter ? (
+              <div className="picker-filter-row">
+                <button
+                  type="button"
+                  className="picker-filter-chip"
+                  aria-pressed={onlyUncensored}
+                  onClick={() => setOnlyUncensored((value) => !value)}
+                >
+                  <Flame size={13} aria-hidden="true" />
+                  Nur unzensierte
+                </button>
+              </div>
+            ) : null}
+
             <div className="picker-list-head" aria-live="polite">
               <span>
                 {query.trim()
                   ? `${resultCount} Treffer`
-                  : `${models.length} ${modelsLabel}`}
+                  : onlyUncensored && showUncensoredFilter
+                    ? `${filteredModels.length} von ${models.length}`
+                    : `${models.length} ${modelsLabel}`}
               </span>
               <span>Ausgewählt: {triggerName}</span>
             </div>
@@ -262,6 +293,12 @@ export function ModelPicker({
               {filteredModels.map((model) => {
                 const selected = selectedModel?.id === model.id;
                 const price = getModelPriceLabel(model, role);
+                const uncensored = isUncensoredModel(model);
+                const chipLabel = uncensored
+                  ? 'Unzensiert'
+                  : role === 'image'
+                    ? 'Bildmodell'
+                    : null;
                 return (
                   <button
                     key={model.id}
@@ -279,9 +316,15 @@ export function ModelPicker({
                       <span className="model-option-id">{model.id}</span>
                     </span>
                     <span className="model-option-side">
-                      <span className="model-type-chip">
-                        {role === 'image' ? 'Bildmodell' : 'Sprachmodell'}
-                      </span>
+                      {chipLabel ? (
+                        <span
+                          className={`model-type-chip${
+                            uncensored ? ' model-type-chip-warm' : ''
+                          }`}
+                        >
+                          {chipLabel}
+                        </span>
+                      ) : null}
                       {price ? (
                         <span className="model-option-price">{price}</span>
                       ) : null}
@@ -304,7 +347,9 @@ export function ModelPicker({
                   <p>
                     {query.trim()
                       ? 'Kein Modell gefunden.'
-                      : 'Keine Modelle verfügbar.'}
+                      : onlyUncensored && showUncensoredFilter
+                        ? 'Keine unzensierten Modelle gefunden.'
+                        : 'Keine Modelle verfügbar.'}
                   </p>
                   <span>
                     {query.trim()

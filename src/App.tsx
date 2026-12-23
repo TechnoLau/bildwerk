@@ -20,11 +20,12 @@ import {
   PREFS_STORAGE_KEY,
 } from './lib/constants';
 import {
-  VeniceApiError,
   describeError,
   fetchModels,
   generateImage,
   isAbortError,
+  isKeyRejectedError,
+  normalizeApiKey,
   refinePrompt,
   validateApiKey,
 } from './lib/api';
@@ -70,7 +71,9 @@ type PendingConfirm =
 
 function readStoredApiKey(): string {
   try {
-    return window.localStorage.getItem(API_KEY_STORAGE_KEY) ?? '';
+    return normalizeApiKey(
+      window.localStorage.getItem(API_KEY_STORAGE_KEY) ?? '',
+    );
   } catch {
     return '';
   }
@@ -162,9 +165,7 @@ export default function App() {
       } else if (keyResult.status === 'fulfilled') {
         setKeyState('valid');
       } else {
-        const authFailure =
-          keyResult.reason instanceof VeniceApiError &&
-          keyResult.reason.status === 401;
+        const authFailure = isKeyRejectedError(keyResult.reason);
         setKeyState(authFailure ? 'invalid' : 'unverified');
         if (!authFailure && !modelFailure) {
           setModelsError(describeError(keyResult.reason));
@@ -288,7 +289,10 @@ export default function App() {
 
   const connectApiKey = useCallback(
     async (nextKey: string) => {
-      const trimmed = nextKey.trim();
+      const trimmed = normalizeApiKey(nextKey);
+      if (!trimmed) {
+        throw new Error('Bitte füge deinen Venice-API-Key ein.');
+      }
       const [, data] = await Promise.all([
         validateApiKey(trimmed),
         fetchModels(),
@@ -419,7 +423,7 @@ export default function App() {
             setImages((previous) => [record, ...previous]);
           } catch (error) {
             if (isAbortError(error)) return;
-            if (error instanceof VeniceApiError && error.status === 401) {
+            if (isKeyRejectedError(error)) {
               authFailed = true;
               setKeyState('invalid');
               controller.abort();
@@ -494,7 +498,7 @@ export default function App() {
       if (isAbortError(error)) {
         notify('Generierung abgebrochen.');
       } else {
-        if (error instanceof VeniceApiError && error.status === 401) {
+        if (isKeyRejectedError(error)) {
           setKeyState('invalid');
         }
         setFatalError(describeError(error));

@@ -19,6 +19,8 @@ betreiben.
 
 - **Alle Modelle aus dem Venice-Katalog:** Die Modellliste wird live über
   `GET /api/v1/models?type=text` und `GET /api/v1/models?type=image` geladen.
+- **NSFW-fähige Auswahl:** Bildmodelle mit dem Venice-Flag `uncensored` sind
+  mit „Unzensiert“ markiert und lassen sich im Modell-Dialog filtern.
 - **Optionaler Prompt-Modell-Schritt:** Ein ausgewähltes Sprachmodell formt die
   Idee vor der Bildgenerierung in einen präzisen englischen Bild-Prompt um.
   Alternativ kann „Ohne Prompt-Modell“ gewählt werden.
@@ -50,7 +52,10 @@ Neue Keys beginnen mit `VENICE_INFERENCE_KEY_…` oder `VENICE_ADMIN_KEY_…`;
 Venice ihn ausgibt – ohne `Bearer` davor.
 
 Die Nutzung wird über dein Venice-Guthaben abgerechnet. Die in der App
-angezeigten Preise sind Näherungswerte aus der Venice-Modellliste.
+angezeigten Preise sind Näherungswerte aus der Venice-Modellliste. Wird ein Key
+abgelehnt, zeigt Bildwerk die konkrete Meldung von Venice an – zum Beispiel ein
+inaktives Pro-Abo. Ein versehentlich mitkopiertes `Bearer ` am Anfang wird
+automatisch entfernt.
 
 ## Lokal starten
 
@@ -102,17 +107,17 @@ ist kein Proxy nötig.
 | Modellliste | `GET /models?type=text`, `GET /models?type=image` | Öffentlich, ohne Key. |
 | Key prüfen | `GET /api_keys/rate_limits` | Akzeptiert jeden Key-Typ, kostet nichts und wird beim Verbinden und Laden mit gespeichertem Key aufgerufen. |
 | Prompt verfeinern | `POST /chat/completions` | Wird nur aufgerufen, wenn ein Prompt-Modell gewählt ist. |
-| Bild erzeugen | `POST /image/generate` | Sendet `model` und `prompt`; die Antwort enthält base64-Bilder in `images`. |
+| Bild erzeugen | `POST /image/generate` | Sendet `model`, `prompt` und `safe_mode: false`; die Antwort enthält base64-Bilder in `images`. |
 
 Die Modellliste wird nicht fest in den Code geschrieben. Neue Modelle, die im
 Venice-Katalog verfügbar sind, erscheinen nach dem nächsten Laden automatisch in
 der Auswahl. Die Standardauswahl bevorzugt bekannte Modelle und fällt auf das
 erste passende Modell zurück.
 
-Bildwerks Anfragen an `/image/generate` verwenden aktuell nur `model` und
-`prompt`. Position, Seitenverhältnis, Auflösung und Qualität bleiben auf den
-Standardwerten des jeweiligen Modells. Venice liefert die Bilder standardmäßig
-als WebP; die Umwandlung in PNG, JPG oder ZIP passiert im Browser.
+Bildwerks Anfragen an `/image/generate` verwenden `model`, `prompt` und
+`safe_mode: false`. Position, Seitenverhältnis, Auflösung und Qualität bleiben
+auf den Standardwerten des jeweiligen Modells. Venice liefert die Bilder
+standardmäßig als WebP; die Umwandlung in PNG, JPG oder ZIP passiert im Browser.
 
 Preisangaben in der Modellauswahl und die Kostenschätzung stammen aus der
 Venice-Modellliste. Bei Bildmodellen werden Standardauflösung und
@@ -150,6 +155,12 @@ oder ein privates Fenster können die Bilder entfernen.
 - **Modellunterschiede:** Die Bildmodelle haben unterschiedliche
   Prompt-Längenlimits und Größenlogiken. Bildwerk nutzt die Standardwerte des
   Modells; lehnt ein Modell eine Eingabe ab, wird die Fehlermeldung angezeigt.
+- **Blockierte Bilder:** Manche Modelle und Anbieter setzen ihre eigenen
+  Inhaltsrichtlinien durch. Sie antworten dann trotz HTTP 200 mit einem
+  schwarzen Bild. Bildwerk erkennt das an den Venice-Response-Headern
+  `x-venice-is-content-violation` bzw.
+  `x-venice-is-adult-model-content-violation`, speichert solche Bilder nicht und
+  zeigt stattdessen einen Hinweis.
 - **Formate:** JPG und WebP werden clientseitig per Canvas erzeugt. Ob ein
   Browser ein Format encodieren kann, hängt vom Browser ab; die App meldet
   einen Fehler, wenn die Umwandlung nicht möglich ist. PNG ist die
@@ -160,6 +171,31 @@ oder ein privates Fenster können die Bilder entfernen.
   Englisch auszugeben, da viele Bildmodelle damit bessere Ergebnisse erzielen.
   Mit „Ohne Prompt-Modell“ wird die Idee unverändert an das Bildmodell
   gesendet.
+
+## NSFW und Erwachseneninhalte
+
+- Bildwerk sendet bei der Bildgenerierung `safe_mode: false`. Damit werden
+  Bilder, die Venice als Erwachseneninhalt einstuft, nicht geblurrt. Laut Venice
+  ist das mit jedem API-Key möglich und unabhängig von der Einstellung in der
+  Venice-App.
+- Die Inhaltsrichtlinien der einzelnen Modellanbieter bleiben trotzdem aktiv.
+  Für explizite Inhalte sind Modelle gedacht, die Venice als **Unzensiert**
+  markiert – besonders die Lustify-Modelle (`lustify-v8`, `lustify-v7`,
+  `lustify-sdxl`) sowie Anime (WAI) und Chroma. Im Bildmodell-Dialog gibt es
+  dafür den Filter **Nur unzensierte**.
+
+  ![Bildmodell-Dialog mit dem Filter Nur unzensierte](docs/nsfw-filter.png)
+- Blockieren ein Modell oder sein Anbieter ein Bild, liefert Venice ein
+  schwarzes Bild und setzt den Content-Violation-Header. Bildwerk speichert
+  dieses schwarze Bild nicht, sondern meldet die Blockierung und schlägt ein
+  unzensiertes Modell vor.
+- Auch ein unzensiertes Modell kann einzelne Prompts ablehnen. Bildwerk umgeht
+  keine Content-Policies; es macht die Ablehnung nur sichtbar und verhindert,
+  dass schwarze Platzhalter in der Galerie landen.
+- Für direkte Kontrolle über den Prompt lohnt sich „Ohne Prompt-Modell“: Der
+  optionale Prompt-Schritt kann explizite Formulierungen entschärfen.
+- Erwachseneninhalte sind nur für volljährige Personen bestimmt. Beachte die
+  Nutzungsbedingungen von Venice und das geltende Recht.
 
 ## Projektstruktur
 

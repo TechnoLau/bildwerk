@@ -55,7 +55,7 @@ export function TopBar({ keyState, onOpenSettings }: TopBarProps) {
         </svg>
         <span className="brand-text">
           <span className="brand-name">Bildwerk</span>
-          <span className="brand-tag">Bildstudio im Browser</span>
+          <span className="brand-tag">Bildstudio mit Venice AI</span>
         </span>
       </a>
 

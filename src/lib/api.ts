@@ -33,11 +33,48 @@ export class EmptyImageResponseError extends Error {
   }
 }
 
+export class ContentViolationError extends Error {
+  constructor() {
+    super('Venice AI hat das Bild wegen einer Inhaltsrichtlinie blockiert.');
+    this.name = 'ContentViolationError';
+  }
+}
+
 export function isAbortError(error: unknown): boolean {
   return (
     error instanceof DOMException
       ? error.name === 'AbortError'
       : error instanceof Error && error.name === 'AbortError'
+  );
+}
+
+export function normalizeApiKey(value: string): string {
+  let key = value.trim();
+  if (/^bearer\s+/i.test(key)) {
+    key = key.replace(/^bearer\s+/i, '').trim();
+  }
+  if (
+    key.length >= 2 &&
+    ((key.startsWith('"') && key.endsWith('"')) ||
+      (key.startsWith("'") && key.endsWith("'")))
+  ) {
+    key = key.slice(1, -1).trim();
+  }
+  return key;
+}
+
+/**
+ * 401 kann bei Venice auch bedeuten, dass nur ein einzelnes Modell einen
+ * Pro-Plan verlangt. Dann ist der Key selbst weiterhin gültig.
+ */
+export function isKeyRejectedError(error: unknown): boolean {
+  if (!(error instanceof VeniceApiError) || error.status !== 401) {
+    return false;
+  }
+  const detail = error.message.toLowerCase();
+  return !(
+    detail.includes('only available to pro') ||
+    detail.includes('model is only available to pro')
   );
 }
 
@@ -50,9 +87,26 @@ export function describeError(error: unknown): string {
     return 'Das Modell hat kein Bild zurückgegeben. Wähle ein anderes Bildmodell oder formuliere die Idee um.';
   }
 
+  if (error instanceof ContentViolationError) {
+    return 'Venice AI bzw. der Modellanbieter hat dieses Bild wegen einer Inhaltsrichtlinie blockiert (schwarzes Bild). Es wurde nicht gespeichert. Wähle für NSFW ein unzensiertes Modell – zum Beispiel Lustify v8, Lustify SDXL, Anime (WAI) oder Chroma – und versuche es erneut.';
+  }
+
   if (error instanceof VeniceApiError) {
     const detail = truncate(error.message, 260);
     if (error.status === 401) {
+      const lower = detail.toLowerCase();
+      if (lower.includes('pro subscription is inactive')) {
+        return 'Dein Venice-Konto hat keinen aktiven API-Zugang (Pro-Abo inaktiv). Prüfe deinen Plan in den Venice-API-Einstellungen.';
+      }
+      if (lower.includes('only available to pro')) {
+        return 'Dieses Modell ist nur für Venice-Pro-Nutzer verfügbar. Wähle ein anderes Modell oder upgrade deinen Plan.';
+      }
+      if (lower.includes('does not look like a venice api key')) {
+        return 'Der eingegebene Wert sieht nicht wie ein vollständiger Venice-API-Key aus. Kopiere den Key direkt über die Kopierfunktion in den Venice-API-Einstellungen.';
+      }
+      if (lower.includes('admin api key required')) {
+        return 'Für diese Aktion verlangt Venice einen Admin-API-Key.';
+      }
       return 'Dein Venice-API-Key wurde nicht akzeptiert. Prüfe ihn über das Key-Menü.';
     }
     if (error.status === 402) {
@@ -119,6 +173,10 @@ async function toVeniceError(response: Response): Promise<VeniceApiError> {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
+}
+
+function headerIsTrue(value: string | null): boolean {
+  return value?.toLowerCase() === 'true';
 }
 
 function isVeniceModel(value: unknown): value is VeniceModel {
@@ -447,11 +505,28 @@ export async function generateImage(options: {
     body: JSON.stringify({
       model: model.id,
       prompt,
+      // Unzensierte Bildmodelle sollen auch Erwachseneninhalte ungefiltert
+      // zurückgeben. Provider-Content-Policies bleiben davon unberührt.
+      safe_mode: false,
     }),
     signal,
   });
 
   if (!response.ok) throw await toVeniceError(response);
+
+  if (
+    headerIsTrue(response.headers.get('x-venice-is-content-violation')) ||
+    headerIsTrue(
+      response.headers.get('x-venice-is-adult-model-content-violation'),
+    )
+  ) {
+    try {
+      await response.body?.cancel();
+    } catch {
+      // Das Blockieren des Bodys ist nur Aufräumarbeit.
+    }
+    throw new ContentViolationError();
+  }
 
   const payload: unknown = await response.json();
   if (!isRecord(payload)) {
